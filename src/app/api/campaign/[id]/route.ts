@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function PATCH(
@@ -22,10 +22,16 @@ export async function PATCH(
       return NextResponse.json({ error: "No valid fields to update" }, { status: 400 });
     }
 
-    const updated = await prisma.campaign.update({
-      where: { id },
-      data: dataToUpdate,
-    });
+    const { data: updated, error } = await supabaseAdmin
+      .from("Campaign")
+      .update(dataToUpdate)
+      .eq("id", id)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json({ success: true, updated });
   } catch (error) {

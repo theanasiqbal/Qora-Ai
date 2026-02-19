@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(req: Request) {
@@ -10,34 +10,35 @@ export async function GET(req: Request) {
     const search = searchParams.get("search") || "";
     const feedId = searchParams.get("feedId") || "";
 
-    const where: any = {};
+    let query = supabaseAdmin.from("Lead").select("*");
 
     // Filter by status if provided
     if (status) {
-      where.status = status;
+      query = query.eq("status", status);
     }
 
     // Add search logic
     if (search) {
-      where.OR = [{ name: { contains: search, mode: "insensitive" } }];
+      query = query.ilike("name", `%${search}%`);
     }
 
     if (feedId) {
-      where.feedId = feedId;
+      query = query.eq("feedId", feedId);
     }
 
-    // Fetch paginated & filtered feeds
-    const leads = await prisma.lead.findMany({
-      where,
-    });
+    const { data: leads, error } = await query;
+
+    if (error) {
+      throw error;
+    }
 
     // Ensure consistent response with 'total_leads' and 'leads'
     return NextResponse.json({
       success: true,
       time: new Date().toISOString(),
       message: "Fetched leads successfully",
-      total_feeds: leads.length, // Using 'total_leads' key
-      feeds: leads, // Using 'leads' key
+      total_feeds: (leads || []).length,
+      feeds: leads || [],
       page,
       limit,
     });
@@ -62,25 +63,37 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // Create a new draft
-    const lead = await prisma.lead.create({
-      data: {
+    // Create a new lead
+    const { data: lead, error } = await supabaseAdmin
+      .from("Lead")
+      .insert({
         userId,
         feedId,
         name,
         email,
         status: "Pending",
-      },
-    });
+      })
+      .select()
+      .single();
 
-    await prisma.feed.update({
-          where: { id: feedId },
-          data: {
-            leads: {
-              increment: 1,
-            },
-          },
-        });
+    if (error) {
+      throw error;
+    }
+
+    // Increment leads count on the feed
+    // Supabase doesn't have increment, so we need to fetch and update
+    const { data: feed } = await supabaseAdmin
+      .from("Feed")
+      .select("leads")
+      .eq("id", feedId)
+      .single();
+
+    if (feed) {
+      await supabaseAdmin
+        .from("Feed")
+        .update({ leads: (feed.leads || 0) + 1 })
+        .eq("id", feedId);
+    }
 
     return NextResponse.json(
       { message: "Lead created successfully", lead },

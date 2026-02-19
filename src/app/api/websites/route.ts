@@ -1,15 +1,13 @@
-// import path from "path";
-// import fs, { mkdir, readFile, writeFile } from "fs/promises";
 import { NextResponse } from "next/server";
-import { auth } from "@clerk/nextjs/server";
-import { redis } from "@/lib/redis";
-import { ragChat } from "@/lib/rag-chat";
-// import { crawlWebsiteToPDF } from "@/lib/crawl-web";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { supabaseAdmin } from "@/lib/supabase";
+import { indexDocument } from "@/lib/vector-context";
 
 export async function GET() {
   try {
-    // Get the currently authenticated user
-    const { userId } = await auth();
+    const supabase = createServerSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    const userId = user?.id;
 
     if (!userId) {
       return NextResponse.json(
@@ -18,15 +16,26 @@ export async function GET() {
       );
     }
 
-    // Redis key for the user's websites
-    const redisKey = `${userId}:websites`;
+    // Fetch websites from Supabase Website table
+    const { data: websites, error } = await supabaseAdmin
+      .from("Website")
+      .select("url")
+      .eq("userId", userId);
 
-    // Get all websites from Redis Set
-    const websites = await redis.smembers(redisKey);
+    if (error) {
+      console.error("Error fetching websites:", error);
+      return NextResponse.json(
+        { error: "Failed to fetch websites" },
+        { status: 500 }
+      );
+    }
 
-    return NextResponse.json({ websites }, { status: 200 });
+    return NextResponse.json(
+      { websites: (websites || []).map((w: any) => w.url) },
+      { status: 200 }
+    );
   } catch (error) {
-    console.error("Error fetching websites from Redis:", error);
+    console.error("Error fetching websites:", error);
     return NextResponse.json(
       { error: "Failed to fetch websites" },
       { status: 500 }
@@ -34,9 +43,11 @@ export async function GET() {
   }
 }
 
-export async function POST(req) {
+export async function POST(req: Request) {
   try {
-    const { userId } = await auth();
+    const supabase = createServerSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    const userId = user?.id;
 
     if (!userId) {
       return NextResponse.json(
@@ -48,21 +59,20 @@ export async function POST(req) {
     const data = await req.formData();
     const newWebsitesString = data.get("websites") as string;
 
-    let websitesSet = new Set<string>();
+    // Get existing websites from Supabase
+    const { data: existingRows } = await supabaseAdmin
+      .from("Website")
+      .select("url")
+      .eq("userId", userId);
 
-    const redisKey = `${userId}:websites`;
-    const existingWebsites = await redis.smembers(redisKey);
-
-    existingWebsites.forEach((site) => {
-      websitesSet.add(site);
-    });
+    const existingUrls = new Set((existingRows || []).map((r: any) => r.url));
 
     const newWebsites = newWebsitesString
       .split(",")
       .map((site) => site.trim())
       .filter(Boolean);
 
-    const websitesToAdd = newWebsites.filter((site) => !websitesSet.has(site));
+    const websitesToAdd = newWebsites.filter((site) => !existingUrls.has(site));
     const incompatibleWebsites: string[] = [];
 
     if (websitesToAdd.length > 0) {
@@ -71,26 +81,38 @@ export async function POST(req) {
           const decodedWebsite = decodeURIComponent(website);
 
           try {
-            // Check if already indexed for user
-            const isAlreadyIndexed = await redis.sismember(
-              redisKey,
-              decodedWebsite
-            );
-            if (isAlreadyIndexed) {
-              console.log(`⏩ Already indexed for user: ${decodedWebsite}`);
-              return;
+            // Fetch website HTML content
+            const response = await fetch(decodedWebsite);
+            if (!response.ok) {
+              throw new Error(`Failed to fetch ${decodedWebsite}: ${response.status}`);
+            }
+            const html = await response.text();
+
+            // Strip HTML tags, keep text content
+            const textContent = html
+              .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, "")
+              .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "")
+              .replace(/<[^>]+>/g, " ")
+              .replace(/\s+/g, " ")
+              .trim();
+
+            if (textContent.length > 0) {
+              // Index the content into Document table with embeddings
+              await indexDocument(textContent, {
+                source: decodedWebsite,
+                type: "website",
+                userId,
+              });
             }
 
-            // ❗ Try to add context first
-            await ragChat.context.add({
-              type: "html",
-              source: decodedWebsite,
+            // Track the website in Website table
+            await supabaseAdmin.from("Website").insert({
+              userId,
+              url: decodedWebsite,
             });
 
-            // ✅ Only after successful context add, update Redis
-            await redis.sadd(redisKey, decodedWebsite);
             console.log(`✅ Successfully indexed and added: ${decodedWebsite}`);
-          } catch (err) {
+          } catch (err: any) {
             console.error(
               `❌ Failed to index ${decodedWebsite}`,
               err?.message || err
@@ -105,14 +127,6 @@ export async function POST(req) {
       message: "Website processing complete",
       incompatibleWebsites,
     });
-
-    return NextResponse.json(
-      {
-        message: "Websites saved and indexed successfully!",
-        incompatibleWebsites,
-      },
-      { status: 200 }
-    );
   } catch (error) {
     console.error("Error saving websites:", error);
     return NextResponse.json(

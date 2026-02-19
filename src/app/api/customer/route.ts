@@ -1,14 +1,7 @@
-import { customerRagChat } from "@/lib/customer-rag-chat";
 import { searchSimilarDocs } from "@/lib/vector-context";
-import { aiUseChatAdapter } from "@upstash/rag-chat/nextjs";
 import { streamText } from "ai";
 import { NextRequest, NextResponse } from "next/server";
-import { createOpenAI } from "@ai-sdk/openai";
-
-const together = createOpenAI({
-  apiKey: process.env.TOGETHER_API_KEY ?? "",
-  baseURL: "https://api.together.xyz/v1",
-});
+import { geminiModel } from "@/lib/gemini";
 
 export const POST = async (req: NextRequest) => {
   let { messages, sessionId } = await req.json();
@@ -46,12 +39,12 @@ export const POST = async (req: NextRequest) => {
     `;
 
   const result = await streamText({
-    model: together("deepseek-ai/DeepSeek-R1-Distill-Llama-70B-free"),
+    model: geminiModel,
     system,
     messages: serverMessages,
   });
 
-  const stream = result.toAIStreamResponse(); // Use Vercel AI SDK stream
+  const stream = result.toAIStreamResponse();
 
   const res = new NextResponse(stream.body, {
     status: 200,

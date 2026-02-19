@@ -1,5 +1,5 @@
 
-import { clerkClient } from "@clerk/clerk-sdk-node";
+import { supabaseAdmin } from "./supabase";
 
 // Function to manually set cookies
 export const setCookie = (name: string, value: any, days: number) => {
@@ -51,8 +51,8 @@ export const getInitials = (name: string) => {
 
   if (name.includes("-")) {
     const length = name.split(" ")[0].length
-    if(length > 2){
-      return name.split(" ")[0].slice(0,2)
+    if (length > 2) {
+      return name.split(" ")[0].slice(0, 2)
     } else {
       return name.split(" ")[0]
     }
@@ -67,27 +67,29 @@ export const getInitials = (name: string) => {
 
 
 export async function updateUserSubscription(userId: string, status: string) {
-  await clerkClient.users.updateUser(userId, {
-    publicMetadata: { subscriptionStatus: status },
-  });
+  // Update subscription status in the User table
+  await supabaseAdmin
+    .from("User")
+    .update({ subscriptionStatus: status })
+    .eq("userId", userId);
 }
 
 
 export async function createUser(email: string, role: string) {
-  const user = await clerkClient.users.createUser({
-    emailAddress: [email],
-    publicMetadata: {
+  const { data: newUser, error } = await supabaseAdmin.auth.admin.createUser({
+    email,
+    email_confirm: true,
+    user_metadata: {
       role: role, // "agent" or "admin"
     },
-    skipPasswordRequirement: true, // Important: no password needed!
   });
 
-  // Optionally send email invite manually
-  await clerkClient.invitations.createInvitation({
-    emailAddress: email,
-  });
+  if (error) {
+    throw error;
+  }
 
-  return user;
+  // Optionally invite user by email
+  await supabaseAdmin.auth.admin.inviteUserByEmail(email);
+
+  return newUser;
 }
-
-

@@ -2,7 +2,7 @@
 
 import { useChat } from "ai/react";
 import { useEffect, useRef, useState } from "react";
-import { useUser } from "@clerk/nextjs";
+
 import { Menu, Brain, X } from "lucide-react";
 import {
   format,
@@ -18,7 +18,7 @@ import FormattingPanel from "./FormattingPanel";
 import toast from "react-hot-toast";
 import Image from "next/image";
 import BrainModal from "./modal/brain-modal";
-import { currentUser } from "@clerk/nextjs/server";
+
 
 type Chat = {
   chatId: string;
@@ -43,19 +43,24 @@ export const ChatWrapper = ({
   // const cookieChatId = getCookie("chatId");
   // const dynamicSessionId = `${companyName}-${cookieChatId || "Unknown"}`;
 
+  /* Manual Input Management due to @ai-sdk/react useChat changes */
+
+
   const {
     messages,
+    isLoading,
     handleInputChange,
     handleSubmit,
     input,
     setInput,
-    isLoading,
   } = useChat({
     api: "/api/chat-stream",
     body: { sessionId },
     initialMessages,
     credentials: "include",
   });
+
+
 
   const [chatGroups, setChatGroups] = useState<GroupedChats>({});
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
@@ -176,9 +181,8 @@ export const ChatWrapper = ({
 
       {!isFormattingPanelOpen && (
         <div
-          className={`fixed inset-y-0 left-0 w-[250px] overflow-y-auto scroll-bar bg-[#1E1E2D] p-4 text-white transition-transform ${
-            isSidebarOpen ? "translate-x-0" : "-translate-x-full"
-          } md:relative md:translate-x-0 md:block z-30`}
+          className={`fixed inset-y-0 left-0 w-[250px] overflow-y-auto scroll-bar bg-[#1E1E2D] p-4 text-white transition-transform ${isSidebarOpen ? "translate-x-0" : "-translate-x-full"
+            } md:relative md:translate-x-0 md:block z-30`}
         >
           <button
             className="absolute top-4 right-4 text-white md:hidden"

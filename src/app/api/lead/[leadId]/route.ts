@@ -1,17 +1,17 @@
 import { NextResponse } from 'next/server';
-import { prisma } from '@/lib/prisma'; // Assuming you have Prisma set up
+import { supabaseAdmin } from '@/lib/supabase';
 
 export async function GET(req: Request, { params }: { params: { leadId: string } }) {
   try {
-    const { leadId } = params;  
+    const { leadId } = params;
 
-    const lead = await prisma.lead.findUnique({
-      where: {
-        id: leadId, 
-      },
-    });
+    const { data: lead, error } = await supabaseAdmin
+      .from("Lead")
+      .select("*")
+      .eq("id", leadId)
+      .single();
 
-    if (!lead) {
+    if (error || !lead) {
       return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
     }
 
@@ -24,33 +24,39 @@ export async function GET(req: Request, { params }: { params: { leadId: string }
 
 export async function PATCH(req: Request, { params }: { params: { leadId: string } }) {
   try {
-    const { leadId } = params; 
-    const body = await req.json(); 
+    const { leadId } = params;
+    const body = await req.json();
 
     if (!leadId) {
       return NextResponse.json({ error: 'leadId is required' }, { status: 400 });
     }
 
-    const existingLead = await prisma.lead.findUnique({
-      where: {
-        id: leadId, 
-      },
-    });
+    const { data: existingLead } = await supabaseAdmin
+      .from("Lead")
+      .select("id")
+      .eq("id", leadId)
+      .single();
 
     if (!existingLead) {
       return NextResponse.json({ error: 'Lead not found' }, { status: 404 });
     }
 
-    const updatedLead = await prisma.lead.update({
-      where: { id: leadId }, 
-      data: {
+    const { data: updatedLead, error } = await supabaseAdmin
+      .from("Lead")
+      .update({
         name: body.name,
-        status: body.status, 
+        status: body.status,
         email: body.email,
-        notes: body.notes, 
+        notes: body.notes,
         assignedAgentId: body.assignedAgentId
-      },
-    });
+      })
+      .eq("id", leadId)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
 
     // Return the updated lead data
     return NextResponse.json({ lead: updatedLead });
@@ -59,4 +65,3 @@ export async function PATCH(req: Request, { params }: { params: { leadId: string
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
-

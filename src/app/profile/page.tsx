@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { setCookie, getCookie } from "@/lib/helpers";
 import { ProfilePreview } from "@/components/ProfilePreview";
-import { useUser } from "@clerk/nextjs";
+import { useSupabaseUser } from "@/components/SupabaseProvider";
 import toast from "react-hot-toast";
 
 export default function ProfilePage() {
@@ -17,7 +17,7 @@ export default function ProfilePage() {
 
   const [profileImage, setProfileImage] = useState<File | null>(null);
   const [profileImageURL, setProfileImageURL] = useState("/api/placeholder/150/150");
-  const { isSignedIn, user } = useUser();
+  const { isSignedIn, user } = useSupabaseUser();
 
   useEffect(() => {
     const fetchUserData = async () => {
@@ -39,9 +39,7 @@ export default function ProfilePage() {
             description: userData.description || prevState.description,
           }));
 
-          // ?if (userData.profileImageURL) {
-          setProfileImageURL(user.imageUrl);
-          // 
+          setProfileImageURL(user.user_metadata?.avatar_url || "/api/placeholder/150/150");
         }
       } catch (error) {
         console.error("Error fetching user data:", error);

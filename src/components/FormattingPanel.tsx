@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import TiptapEditor from "./TipTapEditor";
 import exportContentAsPdf from "@/lib/generatePdf";
-import { useUser } from "@clerk/nextjs";
+import { useSupabaseUser } from "@/components/SupabaseProvider";
 import toast from "react-hot-toast";
 import LinkedInModal from "./linkedIn/LinkedInModal";
 
@@ -50,7 +50,7 @@ const FormattingPanel = ({
   const [selectedCampaignName, setSelectedCampaignName] = useState<
     string | null
   >(null);
-  const { user } = useUser();
+  const { user } = useSupabaseUser();
 
   useEffect(() => {
     const fetchCampaigns = async () => {
@@ -179,19 +179,19 @@ const FormattingPanel = ({
             body: JSON.stringify({
               message: isSalesMagnetEnabled
                 ? contentWithTitle
-                    .replace(/<(?!\/?a(?=>|\s.*>))[^>]*>/g, "")
-                    .replace(/&quot;/g, '"')
-                    .replace(/&#39;/g, "'")
-                    .replace(/&amp;/g, "&")
-                    .replace(/&lt;/g, "<")
-                    .replace(/&gt;/g, ">")
+                  .replace(/<(?!\/?a(?=>|\s.*>))[^>]*>/g, "")
+                  .replace(/&quot;/g, '"')
+                  .replace(/&#39;/g, "'")
+                  .replace(/&amp;/g, "&")
+                  .replace(/&lt;/g, "<")
+                  .replace(/&gt;/g, ">")
                 : formattedContent
-                    .replace(/<(?!\/?a(?=>|\s.*>))[^>]*>/g, "")
-                    .replace(/&quot;/g, '"')
-                    .replace(/&#39;/g, "'")
-                    .replace(/&amp;/g, "&")
-                    .replace(/&lt;/g, "<")
-                    .replace(/&gt;/g, ">"),
+                  .replace(/<(?!\/?a(?=>|\s.*>))[^>]*>/g, "")
+                  .replace(/&quot;/g, '"')
+                  .replace(/&#39;/g, "'")
+                  .replace(/&amp;/g, "&")
+                  .replace(/&lt;/g, "<")
+                  .replace(/&gt;/g, ">"),
               feedId,
             }),
           });
@@ -293,9 +293,8 @@ const FormattingPanel = ({
               duration: 0.5,
               ease: [0.25, 1, 0.5, 1], // Smooth cubic bezier easing
             }}
-            className={`lg:flex flex-col ${
-              isMailMode ? "w-3/4" : "w-11/12"
-            } bg-[#1E1E2D] p-4 !text-white border-l border-zinc-700`}
+            className={`lg:flex flex-col ${isMailMode ? "w-3/4" : "w-11/12"
+              } bg-[#1E1E2D] p-4 !text-white border-l border-zinc-700`}
           >
             <div className="flex items-center justify-between mb-4">
               <button

@@ -2,11 +2,8 @@
 
 import React, { useState } from "react";
 import { UserRoundPlus, X } from "lucide-react";
-import {clerkClient} from "@clerk/clerk-sdk-node";
-import { useUser } from "@clerk/nextjs";
 
 const AddUserModal = () => {
-    const { user } = useUser()
   const [isOpen, setIsOpen] = useState(false);
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -27,7 +24,7 @@ const AddUserModal = () => {
       console.error("Name and Email are required");
       return;
     }
-  
+
     try {
       const res = await fetch("/api/add-users", {
         method: "POST",
@@ -36,18 +33,18 @@ const AddUserModal = () => {
           "Content-Type": "application/json",
         },
       });
-  
+
       if (!res.ok) {
         console.error("Failed to add user");
         return;
       }
-  
+
       closeModal();
     } catch (error) {
       console.error(error);
     }
   }
-  
+
 
   return (
     <div className="relative">

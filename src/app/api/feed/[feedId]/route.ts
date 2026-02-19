@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma"; 
+import { supabaseAdmin } from "@/lib/supabase";
 
 interface Params {
   params: { feedId: string };
@@ -13,11 +13,13 @@ export async function GET(req: Request, { params }: Params) {
   }
 
   try {
-    const feed = await prisma.feed.findUnique({
-      where: { id: feedId },
-    });
+    const { data: feed, error } = await supabaseAdmin
+      .from("Feed")
+      .select("*")
+      .eq("id", feedId)
+      .single();
 
-    if (!feed) {
+    if (error || !feed) {
       return NextResponse.json({ error: "Feed not found" }, { status: 404 });
     }
 
@@ -48,12 +50,16 @@ export async function PATCH(req: Request, { params }: Params) {
       return NextResponse.json({ error: 'Invalid date format' }, { status: 400 });
     }
 
-    const updatedFeed = await prisma.feed.update({
-      where: { id: feedId },
-      data: {
-        scheduledOn: parsedDate,
-      },
-    });
+    const { data: updatedFeed, error } = await supabaseAdmin
+      .from("Feed")
+      .update({ scheduledOn: parsedDate.toISOString() })
+      .eq("id", feedId)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json(updatedFeed);
   } catch (error) {
@@ -61,4 +67,3 @@ export async function PATCH(req: Request, { params }: Params) {
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
 }
-

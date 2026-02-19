@@ -1,15 +1,22 @@
-import { clerkClient } from "@clerk/clerk-sdk-node";
-import { auth } from "@clerk/nextjs/server";
+import { supabaseAdmin } from "@/lib/supabase";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { NextResponse } from "next/server";
 
 export async function GET() {
-  const { userId } = await auth();
+  const supabase = createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const userId = user?.id;
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const users = await clerkClient.users.getUserList();
-    const filtered = users.filter(
-      (user) => user.publicMetadata?.role === "agent" && user.publicMetadata?.adminId === userId
+    // Get all users with role "agent" and adminId matching current user
+    // We store role and adminId in user_metadata
+    const { data: { users }, error } = await supabaseAdmin.auth.admin.listUsers();
+
+    if (error) throw error;
+
+    const filtered = (users || []).filter(
+      (u) => u.user_metadata?.role === "agent" && u.user_metadata?.adminId === userId
     );
 
     return NextResponse.json({ users: filtered });
@@ -21,29 +28,30 @@ export async function GET() {
 
 
 export async function POST(req: Request) {
-  const { userId } = await auth(); 
+  const supabase = createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const userId = user?.id;
   if (!userId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const body = await req.json();
   const { email, name } = body;
 
-  const nameParts = name.trim().split(" ");
-  const firstName = nameParts[0];
-  const lastName = nameParts.length > 1 ? nameParts.slice(1).join(" ") : undefined;
-
   try {
-    const newUser = await clerkClient.users.createUser({
-      firstName,
-      ...(lastName ? { lastName } : {}),
-      emailAddress: [email],
-      publicMetadata: {
+    const { data: newUser, error } = await supabaseAdmin.auth.admin.createUser({
+      email,
+      email_confirm: true,
+      user_metadata: {
+        full_name: name,
         role: "agent",
         adminId: userId,
       },
-      skipPasswordRequirement: true,
     });
 
-    await clerkClient.invitations.createInvitation({ emailAddress: email });
+    if (error) throw error;
+
+    // Note: Supabase doesn't have a built-in invitation system like Clerk,
+    // but the user will receive a confirmation email if email confirmations are enabled.
+    // You can also use supabaseAdmin.auth.admin.inviteUserByEmail(email) for invitations.
 
     return NextResponse.json({ user: newUser });
   } catch (err) {

@@ -1,27 +1,32 @@
-import { prisma } from "@/lib/prisma";
-import { auth } from "@clerk/nextjs/server";
+import { supabaseAdmin } from "@/lib/supabase";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
 import { NextResponse } from "next/server";
 
 export async function GET() {
   try {
-    const { userId } = await auth();
+    const supabase = createServerSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    const userId = user?.id;
 
-     if (!userId) {
+    if (!userId) {
       return NextResponse.json(
         { error: "Unauthorized: Missing userId" },
         { status: 401 }
       );
     }
 
-    const campaigns = await prisma.campaign.findMany({
-      where: {
-        userId,
-      },
-    });
+    const { data: campaigns, error } = await supabaseAdmin
+      .from("Campaign")
+      .select("*")
+      .eq("userId", userId);
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json({
       success: true,
-      campaigns,
+      campaigns: campaigns || [],
     });
   } catch (error) {
     console.error("Fetch campaign Error:", error);
@@ -34,7 +39,9 @@ export async function GET() {
 
 export async function POST(req: Request) {
   try {
-    const { userId } = await auth();
+    const supabase = createServerSupabaseClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    const userId = user?.id;
 
     if (!userId) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -50,15 +57,21 @@ export async function POST(req: Request) {
       );
     }
 
-    const newCampaign = await prisma.campaign.create({
-      data: {
+    const { data: newCampaign, error } = await supabaseAdmin
+      .from("Campaign")
+      .insert({
         userId,
         name,
         description,
-        active: false, // default
+        active: false,
         platform,
-      },
-    });
+      })
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json({
       success: true,

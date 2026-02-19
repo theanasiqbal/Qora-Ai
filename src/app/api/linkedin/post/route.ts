@@ -1,20 +1,23 @@
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const content = body.content;
 
-    const token = await prisma.token.findFirst({
-        where:{
-            appName: "LinkedIn"
-        }
-    });
+    const { data: token, error } = await supabaseAdmin
+      .from("Token")
+      .select("*")
+      .eq("appName", "LinkedIn")
+      .single();
 
+    if (error) {
+      console.error("Token fetch error:", error);
+    }
 
-    const linkedinToken = token?.accessToken
+    const linkedinToken = token?.accessToken;
     if (!linkedinToken) {
       return NextResponse.json({ error: "LinkedIn token not found" }, { status: 401 });
     }

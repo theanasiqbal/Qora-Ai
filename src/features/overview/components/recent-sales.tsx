@@ -6,26 +6,31 @@ import {
   CardDescription,
 } from '@/components/ui/card';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
-import { prisma } from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabase';
 import Link from 'next/link'; // Importing Link from next/link
 
 export async function RecentSales() {
-  const leads = await prisma.lead.findMany({
-    orderBy: {
-      createdAt: 'desc',
-    },
-    take: 5,
-  });
+  const { data: leads, error } = await supabaseAdmin
+    .from("Lead")
+    .select("*")
+    .order("createdAt", { ascending: false })
+    .limit(5);
+
+  if (error) {
+    console.error("Error fetching recent leads:", error);
+  }
+
+  const leadsData = leads || [];
 
   return (
     <Card>
       <CardHeader>
         <CardTitle>Recent Leads</CardTitle>
-        <CardDescription>You've received {leads.length} new leads.</CardDescription>
+        <CardDescription>You've received {leadsData.length} new leads.</CardDescription>
       </CardHeader>
       <CardContent>
         <div className='space-y-6'>
-          {leads.map((lead) => {
+          {leadsData.map((lead) => {
             const initials = lead.name
               .split(' ')
               .map((part) => part[0])

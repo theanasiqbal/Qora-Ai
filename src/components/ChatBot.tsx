@@ -31,8 +31,8 @@ const ChatBot = ({
   });
 
   type Feed = {
-  prompt: string;
-};
+    prompt: string;
+  };
 
   const [feed, setFeed] = useState<Feed | null>(null);
   const [showPopup, setShowPopup] = useState(false);
@@ -67,9 +67,8 @@ const ChatBot = ({
     <div className="flex flex-col h-full w-full bg-[#1a1725] rounded-lg shadow-md">
       {/* Make Messages take full space dynamically */}
       <div
-        className={`flex flex-col transition-all overflow-y-auto scroll-bar p-4 duration-300 ${
-          hasSubmittedPrompt ? "flex-1" : "h-[85%]"
-        }`}
+        className={`flex flex-col transition-all overflow-y-auto scroll-bar p-4 duration-300 ${hasSubmittedPrompt ? "flex-1" : "h-[85%]"
+          }`}
       >
         <Messages
           onChatBotShare={onChatBotShare}

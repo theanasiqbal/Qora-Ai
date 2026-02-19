@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 import axios from "axios";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -30,13 +30,13 @@ export async function GET(req: NextRequest) {
     console.log("data", data)
     const accessToken = data.access_token;
 
-    await prisma.token.create({
-      data: {
-        appName:"LinkedIn",
+    await supabaseAdmin
+      .from("Token")
+      .insert({
+        appName: "LinkedIn",
         accessToken,
-        pageId: 12345678, // Make sure this is an `Int` if your Prisma schema expects it
-      },
-    });
+        pageId: 12345678,
+      });
 
     return NextResponse.redirect("http://localhost:3001/chat");
   } catch (err) {

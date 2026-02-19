@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export async function GET(req: Request) {
   try {
@@ -7,37 +7,33 @@ export async function GET(req: Request) {
     const status = searchParams.get("status") || "";
     const search = searchParams.get("search") || "";
 
-    const where: any = {};
+    let query = supabaseAdmin.from("Feed").select("*", { count: "exact" });
 
     // Filter by status if provided
     if (status) {
-      where.status = status;
+      query = query.eq("status", status);
     }
 
     // Add search logic
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: "insensitive" } },
-        { email: { contains: search, mode: "insensitive" } },
-        { phone: { contains: search, mode: "insensitive" } },
-      ];
+      query = query.or(`name.ilike.%${search}%,email.ilike.%${search}%`);
     }
 
-    // Fetch paginated & filtered feeds
-    const [totalFeeds, feeds] = await Promise.all([
-      prisma.feed.count({ where }),
-       prisma.feed.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-      }),
-    ]);
+    // Order by createdAt desc
+    query = query.order("createdAt", { ascending: false });
+
+    const { data: feeds, count, error } = await query;
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json({
       success: true,
       time: new Date().toISOString(),
       message: "Fetched feeds successfully",
-      total_feeds: totalFeeds,
-      feeds,
+      total_feeds: count || 0,
+      feeds: feeds || [],
     });
   } catch (error) {
     console.error("Fetch Feed Error:", error);
@@ -54,12 +50,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
 
-    let parsedDate: Date | undefined;
+    let parsedDate: string | undefined;
     if (scheduledOn) {
-      parsedDate = new Date(scheduledOn);
-      if (isNaN(parsedDate.getTime())) {
+      const date = new Date(scheduledOn);
+      if (isNaN(date.getTime())) {
         return NextResponse.json({ error: "Invalid date format" }, { status: 400 });
       }
+      parsedDate = date.toISOString();
     }
 
     // Build data object conditionally
@@ -74,7 +71,15 @@ export async function POST(req: Request) {
       data.scheduledOn = parsedDate;
     }
 
-    const feed = await prisma.feed.create({ data });
+    const { data: feed, error } = await supabaseAdmin
+      .from("Feed")
+      .insert(data)
+      .select()
+      .single();
+
+    if (error) {
+      throw error;
+    }
 
     return NextResponse.json(
       { message: "Feed created successfully", feed },
@@ -85,4 +90,3 @@ export async function POST(req: Request) {
     return NextResponse.json({ message: "Internal server error" }, { status: 500 });
   }
 }
-

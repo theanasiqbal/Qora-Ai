@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma"; 
+import { supabaseAdmin } from "@/lib/supabase";
 
 export async function PATCH(req: NextRequest, { params }: { params: { campaignId: string } }) {
   const { campaignId } = params;
@@ -9,37 +9,43 @@ export async function PATCH(req: NextRequest, { params }: { params: { campaignId
   }
 
   try {
-    const unassignedLeads = await prisma.lead.findMany({
-      where: {
-        type: "salesforce",
-        campaignAssigned: false,
-      },
-    });
+    const { data: unassignedLeads, error: fetchError } = await supabaseAdmin
+      .from("Lead")
+      .select("*")
+      .eq("type", "salesforce")
+      .eq("campaignAssigned", false);
 
-    if (unassignedLeads.length === 0) {
+    if (fetchError) {
+      throw fetchError;
+    }
+
+    if (!unassignedLeads || unassignedLeads.length === 0) {
       return NextResponse.json({
         success: true,
         message: "No unassigned salesforce leads found.",
       });
     }
 
-    const updatePromises = unassignedLeads.map((lead) =>
-      prisma.lead.update({
-        where: { id: lead.id },
-        data: {
-          campaignId,
-          campaignAssigned: true,
-        },
+    // Update all unassigned leads with the campaign ID
+    const leadIds = unassignedLeads.map((lead) => lead.id);
+    const { data: updatedLeads, error: updateError } = await supabaseAdmin
+      .from("Lead")
+      .update({
+        campaignId,
+        campaignAssigned: true,
       })
-    );
+      .in("id", leadIds)
+      .select();
 
-    const updatedLeads = await Promise.all(updatePromises);
+    if (updateError) {
+      throw updateError;
+    }
 
-    console.log(`Updated ${updatedLeads.length} leads with campaign ID ${campaignId}`);
+    console.log(`Updated ${(updatedLeads || []).length} leads with campaign ID ${campaignId}`);
 
     return NextResponse.json({
       success: true,
-      message: `Assigned campaign to ${updatedLeads.length} salesforce leads.`,
+      message: `Assigned campaign to ${(updatedLeads || []).length} salesforce leads.`,
       updatedLeads,
     });
   } catch (error) {

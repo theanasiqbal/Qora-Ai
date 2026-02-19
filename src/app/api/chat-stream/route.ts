@@ -1,85 +1,14 @@
-import { redis } from "@/lib/redis";
 import { searchSimilarDocs } from "@/lib/vector-context";
-import { auth } from "@clerk/nextjs/server";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { supabaseAdmin } from "@/lib/supabase";
 import { NextRequest, NextResponse } from "next/server";
-import { createOpenAI } from "@ai-sdk/openai";
 import { streamText } from "ai";
-import { ragChat } from "@/lib/rag-chat";
-
-// export const POST = async (req: NextRequest) => {
-//   const { userId } = await auth();
-//   if (!userId) {
-//     return new NextResponse("Unauthorized", { status: 401 });
-//   }
-
-//   const { messages, sessionId } = await req.json();
-//   const chatId = sessionId.split("-")[1];
-//   const finalChatId =
-//     !chatId || chatId === "Unknown" ? crypto.randomUUID() : chatId;
-
-//   const companyName = sessionId.split("-")[0];
-
-//   // Replace Unknown in sessionId with new chatId if needed
-//   const finalSessionId = sessionId.includes("Unknown")
-//     ? sessionId.replace("Unknown", finalChatId)
-//     : sessionId;
-
-//   const lastMessage = messages[messages.length - 1]?.content || "";
-
-//   const redisKey = `${userId}:chats`;
-//   const existingChats = await redis.zrange(redisKey, 0, -1);
-//   const chatExists = existingChats.some((chat: any) => {
-//     try {
-//       const parsed = JSON.parse(chat);
-//       return parsed.chatId === chatId && parsed.companyName === companyName;
-//     } catch {
-//       return false;
-//     }
-//   });
-
-//   if (!chatExists) {
-//     const chatData = {
-//       chatId: finalChatId,
-//       companyName,
-//       lastMessage,
-//       createdAt: Date.now(),
-//     };
-
-//     await redis.zadd(redisKey, {
-//       score: chatData.createdAt,
-//       member: JSON.stringify(chatData),
-//     });
-
-//     console.log("New chat added to Redis.");
-//   } else {
-//     console.log("Chat already exists in Redis.");
-//   }
-
-//   // Get AI response (streaming)
-//   const response = await ragChat.chat(lastMessage, {
-//     streaming: true,
-//     sessionId: finalSessionId,
-//   });
-
-//   const stream = aiUseChatAdapter(response);
-
-//   const res = new NextResponse(stream.body, {
-//     status: 200,
-//     headers: stream.headers,
-//   });
-
-//   res.cookies.set("chatId", chatId, { path: "/", maxAge: 86400 });
-
-//   return res;
-// };
-
-const together = createOpenAI({
-  apiKey: process.env.TOGETHER_API_KEY ?? "",
-  baseURL: "https://api.together.xyz/v1",
-});
+import { geminiModel } from "@/lib/gemini";
 
 export const POST = async (req: NextRequest) => {
-  const { userId } = await auth();
+  const supabase = createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const userId = user?.id;
   if (!userId) {
     return new NextResponse("Unauthorized", { status: 401 });
   }
@@ -89,7 +18,6 @@ export const POST = async (req: NextRequest) => {
   const chatIdFromSession = sessionId.substring(sessionId.indexOf("-") + 1);
   const chatIdFromCookie = req.cookies.get("chatId")?.value;
 
-  // 👇 Choose the right chatId source
   const finalChatId =
     !chatIdFromSession || chatIdFromSession === "Unknown"
       ? chatIdFromCookie || crypto.randomUUID()
@@ -97,55 +25,42 @@ export const POST = async (req: NextRequest) => {
 
   const companyName = sessionId.split("-")[0];
 
-  // Replace Unknown in sessionId with new chatId if needed
   const finalSessionId = sessionId.includes("Unknown")
     ? sessionId.replace("Unknown", finalChatId)
     : sessionId;
 
   const lastMessage = messages[messages.length - 1]?.content || "";
-  console.log("lastMessage", lastMessage);
 
-  await ragChat.history.addMessage({
+  // Save user message to Supabase ChatMessage table
+  await supabaseAdmin.from("ChatMessage").insert({
     sessionId: finalSessionId,
-    message: {
-      role: "user",
-      content: lastMessage,
-    },
+    role: "user",
+    content: lastMessage,
   });
 
-  const redisKey = `${userId}:chats`;
-  const existingChats = await redis.zrange(redisKey, 0, -1);
-  const chatExists = existingChats.some((chat: any) => {
-    try {
-      return chat.chatId === finalChatId && chat.companyName === companyName;
-    } catch {
-      return false;
-    }
-  });
+  // Check if chat exists in Supabase Chat table
+  const { data: existingChat } = await supabaseAdmin
+    .from("Chat")
+    .select("id")
+    .eq("userId", userId)
+    .eq("chatId", finalChatId)
+    .maybeSingle();
 
-  if (!chatExists) {
-    const chatData = {
+  if (!existingChat) {
+    await supabaseAdmin.from("Chat").insert({
+      userId,
       chatId: finalChatId,
       companyName,
       lastMessage,
-      createdAt: Date.now(),
-    };
-
-    await redis.zadd(redisKey, {
-      score: chatData.createdAt,
-      member: JSON.stringify(chatData),
     });
-
-    console.log("New chat added to Redis.");
-  } else {
-    console.log("Chat already exists in Redis.");
   }
 
+  // Get relevant context from documents via pgvector
   const context = await searchSimilarDocs(lastMessage, 5);
 
   const serverMessages = messages
-    .filter((msg : any) => msg.role !== "error")
-    .map((msg : any) => ({
+    .filter((msg: any) => msg.role !== "error")
+    .map((msg: any) => ({
       role: msg.role,
       content: msg.content,
     }));
@@ -164,10 +79,10 @@ Response Workflow:
      "I don't have enough information from the selected document to answer that."
 
    - If **partial or limited** context is available:  
-     - Respond clearly using only what’s present, and **indicate what is missing**.
+     - Respond clearly using only what's present, and **indicate what is missing**.
 
      Example:  
-     "The document mentions [X], but doesn’t provide full setup steps or detailed functionality."
+     "The document mentions [X], but doesn't provide full setup steps or detailed functionality."
 
    - If context fully matches the request: Proceed below.
 
@@ -195,21 +110,20 @@ Response Workflow:
     `;
 
   const result = await streamText({
-    model: together("deepseek-ai/DeepSeek-R1-Distill-Llama-70B-free"),
+    model: geminiModel,
     system,
     messages: serverMessages,
     async onFinish({ text }) {
-      await ragChat.history.addMessage({
+      // Save assistant response to Supabase
+      await supabaseAdmin.from("ChatMessage").insert({
         sessionId: finalSessionId,
-        message: {
-          role: "assistant",
-          content: text,
-        },
+        role: "assistant",
+        content: text,
       });
     },
   });
 
-  const stream = result.toAIStreamResponse(); // Use Vercel AI SDK stream
+  const stream = result.toAIStreamResponse();
 
   const res = new NextResponse(stream.body, {
     status: 200,
@@ -218,7 +132,7 @@ Response Workflow:
 
   res.cookies.set("chatId", finalChatId, {
     path: "/",
-    maxAge: 60 * 60 * 24, // 1 day
+    maxAge: 60 * 60 * 24,
   });
 
   return res;

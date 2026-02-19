@@ -2,7 +2,7 @@
 import { AnimatedCircularProgressBar } from "@/components/ProgressBar";
 import { setCookie } from "@/lib/helpers";
 import useConfetti from "@/lib/use-confetti";
-import { useUser } from "@clerk/nextjs";
+import { useSupabaseUser } from "@/components/SupabaseProvider";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
@@ -15,7 +15,7 @@ import { FileText, Upload, X } from "lucide-react";
 export default function OnBoarding() {
   const [selectedAgents, setSelectedAgents] = useState<string[]>([]);
   const [step, setStep] = useState(1);
-  const { user } = useUser(); // Get authenticated user
+  const { user } = useSupabaseUser(); // Get authenticated user
   const router = useRouter();
   const [confetti, setConfetti] = useState(false);
   const [sources, setSources] = useState<string[]>([]);
@@ -81,8 +81,8 @@ export default function OnBoarding() {
   ]);
   const [formData, setFormData] = useState({
     userId: user?.id || "",
-    name: user?.fullName || "",
-    email: user?.primaryEmailAddress?.emailAddress || "",
+    name: user?.user_metadata?.full_name || "",
+    email: user?.email || "",
     location: "",
     type: "",
     website: "",
@@ -94,9 +94,9 @@ export default function OnBoarding() {
       setFormData((prev) => ({
         ...prev,
         userId: user.id || "",
-        name: user.fullName || "",
-        email: user.primaryEmailAddress?.emailAddress || "",
-        profileUrl: user.imageUrl || "",
+        name: user.user_metadata?.full_name || "",
+        email: user.email || "",
+        profileUrl: user.user_metadata?.avatar_url || "",
       }));
     }
   }, [user]);
@@ -449,7 +449,7 @@ export default function OnBoarding() {
 
           {/* Stepper */}
           {agents.find((agent) => agent.id === selectedAgents[0])?.name ===
-          "Oliver" ? (
+            "Oliver" ? (
             <div className="flex justify-center mb-8">
               <div className="flex items-center">
                 <div
@@ -492,11 +492,10 @@ export default function OnBoarding() {
                   <div
                     key={agent.id}
                     onClick={() => toggleAgent(agent.id)}
-                    className={`p-2 rounded-lg cursor-pointer border-2 ${
-                      selectedAgents.includes(agent.id)
+                    className={`p-2 rounded-lg cursor-pointer border-2 ${selectedAgents.includes(agent.id)
                         ? "border-purple-500 bg-purple-900 bg-opacity-30"
                         : "border-gray-700 hover:border-purple-400"
-                    }
+                      }
                         ${selectedAgents.length === 0 || selectedAgents.includes(agent.id) ? "" : "blur-sm"}`}
                   >
                     <div className="w-full h-40 mx-auto mb-3 bg-[#151221] rounded-lg flex items-center justify-center">
@@ -526,7 +525,7 @@ export default function OnBoarding() {
           {step === 2 && (
             <div className="space-y-4">
               {agents.find((agent) => agent.id === selectedAgents[0])?.name ===
-              "Oliver" ? (
+                "Oliver" ? (
                 <form onSubmit={nextStep}>
                   <div className="grid grid-cols-2 gap-4">
                     {/* Location */}
@@ -752,9 +751,8 @@ export default function OnBoarding() {
                 <button
                   type="submit"
                   disabled={loading}
-                  className={`w-full bg-purple-600 hover:bg-purple-700 text-white py-3 rounded-lg font-semibold ${
-                    loading ? "opacity-50 cursor-not-allowed" : ""
-                  }`}
+                  className={`w-full bg-purple-600 hover:bg-purple-700 text-white py-3 rounded-lg font-semibold ${loading ? "opacity-50 cursor-not-allowed" : ""
+                    }`}
                 >
                   {loading ? "Processing..." : "Submit"}
                 </button>

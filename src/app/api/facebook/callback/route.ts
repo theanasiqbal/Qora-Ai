@@ -1,9 +1,8 @@
 // app/api/facebook/callback/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
-import { prisma } from "@/lib/prisma";
 
-export async function GET(req: NextRequest) {    
+export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
   const CLIENT_ID = process.env.FACEBOOK_CLIENT_ID!;
   const CLIENT_SECRET = process.env.FACEBOOK_CLIENT_SECRET!;

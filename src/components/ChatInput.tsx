@@ -36,6 +36,7 @@ export const ChatInput = ({
   setHasSubmittedPrompt,
   hasSubmittedPrompt,
 }: ChatInputProps) => {
+  console.log("ChatInput handleSubmit type:", typeof handleSubmit);
   useEffect(() => {
     if (salesMagnet && prompt) {
       setInput(prompt);

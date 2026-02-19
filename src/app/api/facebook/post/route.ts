@@ -1,14 +1,18 @@
 // app/api/facebook/post/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import axios from "axios";
-import { prisma } from "@/lib/prisma";
+import { supabaseAdmin } from "@/lib/supabase";
 
 export async function POST(req: NextRequest) {
-  const details = await prisma.token.findFirst({
-    where: {
-      appName: "facebook",
-    },
-  });
+  const { data: details, error } = await supabaseAdmin
+    .from("Token")
+    .select("*")
+    .eq("appName", "facebook")
+    .single();
+
+  if (error) {
+    console.error("Token fetch error:", error);
+  }
 
   const pageAccessToken = details?.accessToken;
   const pageId = details?.pageId;
@@ -24,20 +28,6 @@ export async function POST(req: NextRequest) {
         access_token: pageAccessToken,
       }
     );
-
-    // // Only update the feed if the Facebook post is successful
-    // if (data?.id) {
-    //   await prisma.feed.update({
-    //     where: {
-    //       id: feedId,
-    //     },
-    //     data: {
-    //       published: true,
-    //     },
-    //   });
-
-    //   return NextResponse.json({ success: true, postId: data.id });
-    // }
 
     return NextResponse.json({ success: true, postId: data.id });
   } catch (error: any) {

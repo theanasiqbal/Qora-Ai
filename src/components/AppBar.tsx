@@ -3,35 +3,16 @@
 import React, { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, Bot, LogIn } from "lucide-react";
 import Link from "next/link";
-import {
-  SignInButton,
-  useUser,
-  useClerk,
-} from "@clerk/clerk-react";
+import { useSupabaseUser } from "@/components/SupabaseProvider";
 import { usePathname, useRouter } from "next/navigation";
 
 const AppBar = () => {
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
-  const { isSignedIn, user } = useUser(); // Get authenticated user
-  const { signOut } = useClerk(); // Clerk sign-out function
+  const { isSignedIn, user, signOut } = useSupabaseUser();
   const router = useRouter();
   const pathname = usePathname();
   const isSalesMagnetRoute = pathname.includes("/sales-magnet");
-
-
-  // Log user info after signing in
-  useEffect(() => {
-  if (isSignedIn && user) {
-    const createdAt = user?.createdAt ? new Date(user.createdAt) : null;
-    const now = new Date();
-
-    if (createdAt && (now.getTime() - createdAt.getTime()) / 1000 < 30) {
-      router.push("/onboarding");
-    }
-  }
-}, [isSignedIn, user]);
-
 
   // Handle outside click for dropdown
   useEffect(() => {
@@ -46,6 +27,10 @@ const AppBar = () => {
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+  const userDisplayName = user?.user_metadata?.full_name || user?.email || "User";
+  const userEmail = user?.email || "";
+  const userAvatar = user?.user_metadata?.avatar_url;
 
   return (
     <header className="flex items-center justify-between whitespace-nowrap bg-[#151221] px-10 py-3 sticky top-0 z-50 h-[6vh]">
@@ -68,37 +53,50 @@ const AppBar = () => {
               className="flex items-center gap-2 cursor-pointer"
               onClick={() => setDropdownOpen(!dropdownOpen)}
             >
-              <img
-                src={user.imageUrl}
-                alt="User Avatar"
-                className="w-8 h-8 rounded-full border border-gray-300"
-              />
+              {userAvatar ? (
+                <img
+                  src={userAvatar}
+                  alt="User Avatar"
+                  className="w-8 h-8 rounded-full border border-gray-300"
+                />
+              ) : (
+                <div className="w-8 h-8 rounded-full bg-purple-600 flex items-center justify-center text-white text-sm font-semibold">
+                  {userDisplayName.charAt(0).toUpperCase()}
+                </div>
+              )}
               <span className="text-white text-sm font-medium">
-                {user.fullName}
+                {userDisplayName}
               </span>
             </div>
           ) : (
-            <SignInButton mode="modal"  forceRedirectUrl={'/'}>
-              <button className="text-white text-sm font-medium flex items-center gap-2">
-                <LogIn className="text-white" size={18} />
-                <span>Log In</span>
-              </button>
-            </SignInButton>
+            <button
+              onClick={() => router.push("/login")}
+              className="text-white text-sm font-medium flex items-center gap-2"
+            >
+              <LogIn className="text-white" size={18} />
+              <span>Log In</span>
+            </button>
           )}
 
           {/* Dropdown Menu */}
           {dropdownOpen && isSignedIn && user && (
             <div className="absolute right-0 top-full mt-2 w-60 bg-[#1e1b29] shadow-lg rounded-lg text-white p-4 z-50">
               <div className="flex items-center gap-3 border-b border-gray-700 pb-3">
-                <img
-                  src={user.imageUrl}
-                  alt="User Avatar"
-                  className="w-6 h-6 rounded-full border border-gray-300"
-                />
+                {userAvatar ? (
+                  <img
+                    src={userAvatar}
+                    alt="User Avatar"
+                    className="w-6 h-6 rounded-full border border-gray-300"
+                  />
+                ) : (
+                  <div className="w-6 h-6 rounded-full bg-purple-600 flex items-center justify-center text-white text-xs font-semibold">
+                    {userDisplayName.charAt(0).toUpperCase()}
+                  </div>
+                )}
                 <div>
-                  <p className="font-semibold">{user.fullName}</p>
+                  <p className="font-semibold">{userDisplayName}</p>
                   <p className="text-sm text-gray-400">
-                    {user.primaryEmailAddress?.emailAddress}
+                    {userEmail}
                   </p>
                 </div>
               </div>

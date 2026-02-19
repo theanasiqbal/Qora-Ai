@@ -1,74 +1,80 @@
 import { ChatWrapper } from "@/components/ChatWrapper";
-import { ragChat } from "@/lib/rag-chat";
-import { redis } from "@/lib/redis";
+import { supabaseAdmin } from "@/lib/supabase";
+import { indexDocument } from "@/lib/vector-context";
+import { parsePDF } from "@/lib/gemini";
 import { cookies } from "next/headers";
-import path from "path";
-import os from "os";
-import fs from "fs/promises";
-import { currentUser } from "@clerk/nextjs/server";
-import { downloadBlobToBuffer, listPDFFiles } from "@/lib/azure";
+import { createServerSupabaseClient } from "@/lib/supabase-server";
+import { downloadFileToBuffer, listPDFFiles } from "@/lib/storage";
 
 interface PageProps {
   params: { url: string | string[] | undefined };
 }
 
 const Page = async ({ params }: PageProps) => {
-  const user = await currentUser();
+  const supabase = createServerSupabaseClient();
+  const { data: { user } } = await supabase.auth.getUser();
 
   let companyName = user?.id;
 
-  // if (user?.firstName && user?.lastName) {
-  //   companyName = `${user.firstName} ${user.lastName}`;
-  // } else if (user?.firstName) {
-  //   companyName = user.firstName;
-  // } else if (user?.lastName) {
-  //   companyName = user.lastName;
-  // } else {
-  //   companyName = "Unknown User";
-  // }
-
   async function processAllFiles() {
-  const prefix = `${companyName}`;
+    const prefix = `${companyName}`;
 
-  try {
-    const files = await listPDFFiles(prefix);
-    for (const { name, url } of files) {
-      const redisKey = companyName || "Unknown";
-      const isAlreadyIndexed = await redis.sismember(redisKey, name);
-      if (isAlreadyIndexed) {
-        console.log(`⏩ Skipping already indexed file: ${name}`);
-        continue;
+    try {
+      const files = await listPDFFiles(prefix);
+      for (const { name, url } of files) {
+        // Check if file is already indexed in Supabase
+        const { data: existing } = await supabaseAdmin
+          .from("IndexedFile")
+          .select("id")
+          .eq("userId", companyName || "Unknown")
+          .eq("fileName", name)
+          .maybeSingle();
+
+        if (existing) {
+          console.log(`⏩ File exists in Supabase, but forcing re-index for Qdrant: ${name}`);
+          // continue; 
+        }
+
+        // Download file to buffer
+        const fileBuffer = await downloadFileToBuffer(name);
+
+        // Read the PDF and extract text using Gemini
+        let textContent = "";
+        try {
+          console.log(`Parsing PDF with Gemini: ${name}`);
+          textContent = await parsePDF(fileBuffer);
+        } catch (pdfErr) {
+          console.error(`❌ Error parsing PDF ${name}:`, pdfErr);
+          textContent = `PDF file: ${name}`;
+        }
+
+        // Index the extracted text into Qdrant via vector-context
+        if (textContent.trim().length > 0) {
+          await indexDocument(textContent, {
+            source: name,
+            type: "pdf",
+            userId: companyName,
+          });
+        }
+
+        // Track the file as indexed
+        await supabaseAdmin.from("IndexedFile").insert({
+          userId: companyName || "Unknown",
+          fileName: name,
+        });
+
+        console.log(`✅ Indexed (pdf): ${name}`);
       }
-
-      // Download blob to buffer
-      const fileBuffer = await downloadBlobToBuffer(name);
-
-      // Write buffer to temporary file
-      const tempFilePath = path.join(os.tmpdir(), path.basename(name)); 
-      await fs.writeFile(tempFilePath, fileBuffer);
-
-      // Add context from file path
-      await ragChat.context.add({
-        type: "pdf",
-        fileSource: tempFilePath, 
-      });
-
-      await redis.sadd(redisKey, name);
-      console.log(`✅ Indexed (pdf): ${name}`);
-
-      // Optionally clean up temp file
-      await fs.unlink(tempFilePath);
+    } catch (err) {
+      console.error("❌ Error processing files:", err);
     }
-  } catch (err) {
-    console.error("❌ Error processing Azure files:", err);
   }
-}
 
   await processAllFiles();
 
   let chatId = cookies().get("chatId")?.value || "Unknown";
   const sessionId = `${companyName}-${chatId}`.replace(/\//g, "");
-  const initialMessages = []
+  const initialMessages: any[] = [];
 
   return (
     <ChatWrapper sessionId={sessionId} initialMessages={initialMessages} />

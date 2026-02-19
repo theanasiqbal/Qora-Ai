@@ -1,4 +1,3 @@
-"use client";
 import { useChat, type Message as TMessage } from "ai/react";
 import { Message } from "./Message";
 import { BarChart, Lightbulb, Mail, MessageSquare, Share2 } from "lucide-react";
@@ -41,14 +40,13 @@ export const Messages = React.memo(
 
     return (
       <div
-        className={`flex flex-1 flex-col overflow-y-auto scroll-bar ${
-          salesMagnet ? "h-[47vh]" : "max-h-[calc(100vh-3.5rem-7rem)]"
-        }  px-4`}
+        className={`flex flex-1 flex-col overflow-y-auto scroll-bar ${salesMagnet ? "h-[47vh]" : "max-h-[calc(100vh-3.5rem-7rem)]"
+          }  px-4`}
       >
         {messages.length ? (
           messages.map((message, i) => (
             <Message
-            onChatBotShare={onChatBotShare}
+              onChatBotShare={onChatBotShare}
               salesMagnet={salesMagnet}
               key={i}
               content={message.content}
